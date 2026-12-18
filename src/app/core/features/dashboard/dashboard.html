@@ -1,0 +1,207 @@
+<div class="dashboard-wrapper">
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <div class="nav-brand">
+      <span class="nav-logo">✓</span>
+      <span class="nav-title">Task Management App</span>
+    </div>
+    <div class="nav-actions">
+      <span class="nav-username">{{ user?.username | titlecase}}</span>
+      <span class="role-badge" [ngClass]="getRoleBadgeClass()">{{ user?.role }}</span>
+      <button class="btn-logout" (click)="logout()">Sign Out</button>
+    </div>
+  </nav>
+
+  <main class="dashboard-main">
+
+    <!-- Stats Bar -->
+    <div class="stats-bar">
+      <div class="stat-item">
+        <span class="stat-value">{{ tasks.length }}</span>
+        <span class="stat-label">Total</span>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat-item">
+        <span class="stat-value">{{ pendingCount }}</span>
+        <span class="stat-label">Pending</span>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat-item">
+        <span class="stat-value">{{ completedCount }}</span>
+        <span class="stat-label">Completed</span>
+      </div>
+      <button class="btn-add" (click)="showCreateForm = !showCreateForm; cancelEdit()">
+        {{ showCreateForm ? '✕ Cancel' : '+ New Task' }}
+      </button>
+    </div>
+
+    <!-- ── Create Task Form ── -->
+    <div class="form-card" *ngIf="showCreateForm">
+      <h3>New Task</h3>
+
+      <div class="alert alert-error" *ngIf="createError">
+        <span>⚠</span> {{ createError }}
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Title <span class="required">*</span></label>
+          <input type="text" [(ngModel)]="newTask.title" placeholder="What needs to be done?" />
+        </div>
+        <div class="form-group form-group-sm">
+          <label>Priority</label>
+          <select [(ngModel)]="newTask.priority">
+            <option [value]="1">Low</option>
+            <option [value]="2">Medium</option>
+            <option [value]="3">High</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Description</label>
+          <textarea [(ngModel)]="newTask.description" placeholder="Optional details..." rows="2"></textarea>
+        </div>
+        <div class="form-group form-group-sm">
+          <label>Due Date</label>
+          <input type="date" [(ngModel)]="newTask.dueDate" />
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn-secondary" (click)="cancelCreate()">Cancel</button>
+        <button class="btn-primary" (click)="createTask()" [disabled]="isCreating || !newTask.title.trim()">
+          <span *ngIf="!isCreating">Create Task</span>
+          <span *ngIf="isCreating" class="spinner"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Task Error -->
+    <div class="alert alert-error" *ngIf="taskError">
+      <span>⚠</span> {{ taskError }}
+    </div>
+
+    <!-- Manager/Admin notice -->
+    <div class="role-notice" *ngIf="isManager()">
+      <span>👁</span>
+      <span>You are viewing <strong>all users' tasks</strong> as {{ user?.role }}</span>
+    </div>
+
+    <!-- Loading -->
+    <div class="loading-state" *ngIf="isLoadingTasks">
+      <div class="loading-spinner"></div>
+      <span>Loading tasks...</span>
+    </div>
+
+    <!-- Empty -->
+    <div class="empty-state" *ngIf="!isLoadingTasks && tasks.length === 0">
+      <div class="empty-icon">📋</div>
+      <h3>No tasks yet</h3>
+      <p>Click "New Task" to create your first task.</p>
+    </div>
+
+    <!-- ── Task List ── -->
+    <div class="task-list" *ngIf="!isLoadingTasks && tasks.length > 0">
+      <div
+        class="task-card"
+        *ngFor="let task of tasks"
+        [class.task-completed]="task.isCompleted"
+        [class.priority-border-high]="task.priority === 3"
+        [class.priority-border-medium]="task.priority === 2"
+        [class.priority-border-low]="task.priority === 1"
+      >
+
+        <!-- ── View Mode ── -->
+        <div class="task-card-inner" *ngIf="!isEditing(task.id)">
+
+          <!-- Left: toggle + text content -->
+          <div class="task-main">
+            <button
+              class="task-toggle"
+              (click)="toggleTask(task)"
+              [title]="task.isCompleted ? 'Mark incomplete' : 'Mark complete'"
+            >
+              <span *ngIf="task.isCompleted">✓</span>
+            </button>
+
+            <div class="task-content">
+              <span class="task-title">{{ task.title }}</span>
+              <span class="task-description" *ngIf="task.description">{{ task.description }}</span>
+
+              <!-- Dates row -->
+              <div class="task-dates">
+                <span class="task-date-item task-date-due" *ngIf="task.dueDate">
+                  📅 Due {{ task.dueDate | date: 'mediumDate' }}
+                </span>
+                <span class="task-date-item task-created">
+                  🕐 Created {{ task.createdAt | date: 'mediumDate' }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: priority badge + action buttons -->
+          <div class="task-meta">
+            <span class="priority-badge" [ngClass]="getPriorityClass(task.priority)">
+              {{ priorityLabels[task.priority] }}
+            </span>
+
+            <div class="task-actions">
+              <button class="btn-icon btn-edit" (click)="startEdit(task)" title="Edit task">✎</button>
+              <button class="btn-icon btn-delete" *ngIf="isAdmin()" (click)="deleteTask(task.id)" title="Delete task">✕</button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ── Edit Mode ── -->
+        <div class="task-card-inner edit-form" *ngIf="isEditing(task.id)">
+
+          <div class="alert alert-error" *ngIf="editError">
+            <span>⚠</span> {{ editError }}
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Title <span class="required">*</span></label>
+              <input type="text" [(ngModel)]="editTask.title" placeholder="Task title" />
+            </div>
+            <div class="form-group form-group-sm">
+              <label>Priority</label>
+              <select [(ngModel)]="editTask.priority">
+                <option [value]="1">Low</option>
+                <option [value]="2">Medium</option>
+                <option [value]="3">High</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Description</label>
+              <textarea [(ngModel)]="editTask.description" placeholder="Optional details..." rows="2"></textarea>
+            </div>
+            <div class="form-group form-group-sm">
+              <label>Due Date</label>
+              <input type="date" [(ngModel)]="editTask.dueDate" />
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button class="btn-secondary" (click)="cancelEdit()">Cancel</button>
+            <button class="btn-primary" (click)="saveEdit(task.id)" [disabled]="isUpdating || !editTask.title?.trim()">
+              <span *ngIf="!isUpdating">Save Changes</span>
+              <span *ngIf="isUpdating" class="spinner"></span>
+            </button>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+
+  </main>
+</div>
